@@ -110,7 +110,18 @@ const fn update_table<const L: usize>(
         }
     }
 
-    // Process remaining bytes one at a time using the table (for L=1 and L=16)
+    // Process 4 bytes at a time when L=4
+    if L == 4 {
+        while i + 4 <= len {
+            crc = table[0][bytes[i + 3] as usize]
+                ^ table[1][bytes[i + 2] as usize]
+                ^ table[2][bytes[i + 1] as usize]
+                ^ table[3][(bytes[i] ^ crc) as usize];
+            i += 4;
+        }
+    }
+
+    // Process remaining bytes one at a time using the table (for L=1, L=4 and L=16)
     if L > 0 {
         while i < len {
             crc = table[0][(crc ^ bytes[i]) as usize];
@@ -168,15 +179,19 @@ mod test {
         for alg in algs_to_test {
             for data in data {
                 let crc_slice16 = Crc::<u8, Table<16>>::new(alg);
-                // let crc_slice8 = Crc::<u8, Table<8>>::new(alg);
+                let crc_slice4 = Crc::<u8, Table<4>>::new(alg);
                 let crc_nolookup = Crc::<u8, NoTable>::new(alg);
                 let expected = Crc::<u8, Table<1>>::new(alg).checksum(data.as_bytes());
 
                 // Check that doing all at once works as expected
                 assert_eq!(crc_slice16.checksum(data.as_bytes()), expected);
+                assert_eq!(crc_slice4.checksum(data.as_bytes()), expected);
                 assert_eq!(crc_nolookup.checksum(data.as_bytes()), expected);
 
                 let mut digest = crc_slice16.digest();
+                digest.update(data.as_bytes());
+                assert_eq!(digest.finalize(), expected);
+                let mut digest = crc_slice4.digest();
                 digest.update(data.as_bytes());
                 assert_eq!(digest.finalize(), expected);
 
@@ -190,6 +205,10 @@ mod test {
                     let data1 = &data[..data.len() / 2];
                     let data2 = &data[data.len() / 2..];
                     let mut digest = crc_slice16.digest();
+                    digest.update(data1);
+                    digest.update(data2);
+                    assert_eq!(digest.finalize(), expected);
+                    let mut digest = crc_slice4.digest();
                     digest.update(data1);
                     digest.update(data2);
                     assert_eq!(digest.finalize(), expected);
