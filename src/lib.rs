@@ -65,6 +65,7 @@ mod private {
     pub trait Sealed {}
     impl Sealed for super::Table<0> {}
     impl Sealed for super::Table<1> {}
+    impl Sealed for super::Table<4> {}
     impl Sealed for super::Table<16> {}
 }
 

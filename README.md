@@ -53,7 +53,8 @@ This crate has several pluggable implementations:
 
 1. `NoTable` doesn't use a lookup table, and thus minimizes binary size and memory usage.
 2. `Table<1>` uses a lookup table with 256 entries (e.g. for u32 thats 256 * 4 bytes).
-3. `Table<16>` uses a lookup table with 16 * 256 entries (e.g. for u32 thats 16 * 256 * 4 bytes).
+3. `Table<4>` uses a lookup table with 4 * 256 entries (e.g. for u32 thats 4 * 256 * 4 bytes).
+4. `Table<16>` uses a lookup table with 16 * 256 entries (e.g. for u32 thats 16 * 256 * 4 bytes).
 
 `Table<1>` is the default implementation, but this can be overridden by specifying `I` in `Crc<W, I>`. E.g.: `Crc<u32, NoTable>`, `Crc<u64, Table<16>>`, ...
 
