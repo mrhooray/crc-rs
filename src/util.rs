@@ -1,3 +1,14 @@
+/// Panics unless `width` is in `1..=bits`.
+///
+/// Other widths overflow the shift amounts used throughout the crate, which goes unnoticed and
+/// yields bogus checksums when overflow checks are disabled.
+pub(crate) const fn assert_width(width: u8, bits: u32) {
+    assert!(
+        width > 0 && width as u32 <= bits,
+        "algorithm width must be at least 1 and fit into the CRC type"
+    );
+}
+
 pub(crate) const fn crc8(poly: u8, reflect: bool, mut value: u8) -> u8 {
     let mut i = 0;
     if reflect {

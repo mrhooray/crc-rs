@@ -179,3 +179,40 @@ fn crc_128() {
         assert_eq!(alg.check, digest.finalize());
     }
 }
+
+/// `Crc::new` must reject unusable widths in every build profile, for every implementation.
+#[test]
+fn invalid_width_panics() {
+    macro_rules! check {
+        ($ty:ty, $width:expr, $($lanes:literal),+) => {$(
+            let algorithm: &'static Algorithm<$ty> = Box::leak(Box::new(Algorithm {
+                width: $width,
+                poly: 0x07,
+                init: 0,
+                refin: false,
+                refout: false,
+                xorout: 0,
+                check: 0,
+                residue: 0,
+            }));
+            let panic = std::panic::catch_unwind(|| Crc::<$ty, Table<$lanes>>::new(algorithm))
+                .err()
+                .expect("invalid width was accepted");
+            let message = panic.downcast_ref::<&str>().expect("panic without message");
+            assert!(message.contains("algorithm width"), "{message}");
+        )+};
+    }
+    macro_rules! check_type {
+        ($ty:ty) => {
+            check!($ty, 0, 0, 1, 4, 16);
+            check!($ty, <$ty>::BITS as u8 + 1, 0, 1, 4, 16);
+            check!($ty, u8::MAX, 0, 1, 4, 16);
+        };
+    }
+
+    check_type!(u8);
+    check_type!(u16);
+    check_type!(u32);
+    check_type!(u64);
+    check_type!(u128);
+}

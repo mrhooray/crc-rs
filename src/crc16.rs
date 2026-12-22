@@ -1,5 +1,5 @@
 use crate::table::crc16_table;
-use crate::util::crc16;
+use crate::util::{assert_width, crc16};
 use crate::*;
 use crc_catalog::Algorithm;
 
@@ -7,7 +7,13 @@ impl<const L: usize> Crc<u16, Table<L>>
 where
     Table<L>: private::Sealed,
 {
+    /// Construct a `Crc` for the given algorithm.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `algorithm.width` is 0 or greater than 16.
     pub const fn new(algorithm: &'static Algorithm<u16>) -> Self {
+        assert_width(algorithm.width, u16::BITS);
         Self {
             algorithm,
             data: crc16_table(algorithm.width, algorithm.poly, algorithm.refin),
