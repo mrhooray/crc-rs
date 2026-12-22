@@ -55,10 +55,27 @@ This crate has several pluggable implementations:
 2. `Table<1>` uses a lookup table with 256 entries (e.g. for u32 thats 256 * 4 bytes).
 3. `Table<4>` uses a lookup table with 4 * 256 entries (e.g. for u32 thats 4 * 256 * 4 bytes).
 4. `Table<16>` uses a lookup table with 16 * 256 entries (e.g. for u32 thats 16 * 256 * 4 bytes).
+5. `Simd` uses carry-less multiplication instructions and a lookup table with 256 entries. It supports `u8` to `u64` and requires the `simd` feature.
 
 `Table<1>` is the default implementation, but this can be overridden by specifying `I` in `Crc<W, I>`. E.g.: `Crc<u32, NoTable>`, `Crc<u64, Table<16>>`, ...
 
 NOTE: Lookup tables will increase binary size if they're generated at compile-time. Wrapping `Crc` initialization in a `std::cell::OnceCell` may be preferable if binary size is a concern.
+
+#### SIMD
+
+The `simd` feature adds the `Simd` implementation. The crate forbids unsafe code without this feature. With it, unsafe code is limited to the module that wraps the CPU intrinsics.
+
+The necessary CPU features are `pclmulqdq` on x86 and x86-64, and `aes` on AArch64. There are two ways to select them:
+
+- At runtime: enable the `std` feature as well. `Simd` then uses the instructions if the CPU supports them.
+- At compile-time, for `no_std`: enable the target feature, e.g. with `RUSTFLAGS="-C target-feature=+pclmulqdq"`.
+
+```toml
+[dependencies]
+crc = { version = "3.4.0", features = ["simd", "std"] }
+```
+
+If the instructions are not available, `Simd` performs like `Table<1>`. Its `checksum` and `update` functions are not `const`.
 
 ### Benchmark
 

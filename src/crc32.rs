@@ -60,7 +60,7 @@ where
     }
 }
 
-const fn init(algorithm: &Algorithm<u32>, initial: u32) -> u32 {
+pub(crate) const fn init(algorithm: &Algorithm<u32>, initial: u32) -> u32 {
     if algorithm.refin {
         initial.reverse_bits() >> (32u8 - algorithm.width)
     } else {
@@ -68,7 +68,7 @@ const fn init(algorithm: &Algorithm<u32>, initial: u32) -> u32 {
     }
 }
 
-const fn finalize(algorithm: &Algorithm<u32>, mut crc: u32) -> u32 {
+pub(crate) const fn finalize(algorithm: &Algorithm<u32>, mut crc: u32) -> u32 {
     if algorithm.refin ^ algorithm.refout {
         crc = crc.reverse_bits();
     }
@@ -78,7 +78,7 @@ const fn finalize(algorithm: &Algorithm<u32>, mut crc: u32) -> u32 {
     crc ^ algorithm.xorout
 }
 
-const fn update_table<const L: usize>(
+pub(crate) const fn update_table<const L: usize>(
     mut crc: u32,
     algorithm: &Algorithm<u32>,
     table: &[[u32; 256]; L],

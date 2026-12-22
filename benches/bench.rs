@@ -9,22 +9,30 @@ pub const BLUETOOTH_SLICE4: Crc<u8, Table<4>> = Crc::<u8, Table<4>>::new(&CRC_8_
 pub const BLUETOOTH_SLICE16: Crc<u8, Table<16>> = Crc::<u8, Table<16>>::new(&CRC_8_BLUETOOTH);
 pub const BLUETOOTH_BYTEWISE: Crc<u8, Table<1>> = Crc::<u8, Table<1>>::new(&CRC_8_BLUETOOTH);
 pub const BLUETOOTH_NOLOOKUP: Crc<u8, NoTable> = Crc::<u8, NoTable>::new(&CRC_8_BLUETOOTH);
+#[cfg(feature = "simd")]
+pub const BLUETOOTH_SIMD: Crc<u8, Simd> = Crc::<u8, Simd>::new(&CRC_8_BLUETOOTH);
 pub const X25: Crc<u16> = Crc::<u16>::new(&CRC_16_IBM_SDLC);
 pub const X25_SLICE4: Crc<u16, Table<4>> = Crc::<u16, Table<4>>::new(&CRC_16_IBM_SDLC);
 pub const X25_SLICE16: Crc<u16, Table<16>> = Crc::<u16, Table<16>>::new(&CRC_16_IBM_SDLC);
 pub const X25_BYTEWISE: Crc<u16, Table<1>> = Crc::<u16, Table<1>>::new(&CRC_16_IBM_SDLC);
 pub const X25_NOLOOKUP: Crc<u16, NoTable> = Crc::<u16, NoTable>::new(&CRC_16_IBM_SDLC);
+#[cfg(feature = "simd")]
+pub const X25_SIMD: Crc<u16, Simd> = Crc::<u16, Simd>::new(&CRC_16_IBM_SDLC);
 pub const ISCSI: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 pub const ISCSI_SLICE4: Crc<u32, Table<4>> = Crc::<u32, Table<4>>::new(&CRC_32_ISCSI);
 pub const ISCSI_SLICE16: Crc<u32, Table<16>> = Crc::<u32, Table<16>>::new(&CRC_32_ISCSI);
 pub const ISCSI_BYTEWISE: Crc<u32, Table<1>> = Crc::<u32, Table<1>>::new(&CRC_32_ISCSI);
 pub const ISCSI_NOLOOKUP: Crc<u32, NoTable> = Crc::<u32, NoTable>::new(&CRC_32_ISCSI);
+#[cfg(feature = "simd")]
+pub const ISCSI_SIMD: Crc<u32, Simd> = Crc::<u32, Simd>::new(&CRC_32_ISCSI);
 pub const GSM_40: Crc<u64> = Crc::<u64>::new(&CRC_40_GSM);
 pub const ECMA: Crc<u64> = Crc::<u64>::new(&CRC_64_ECMA_182);
 pub const ECMA_SLICE4: Crc<u64, Table<4>> = Crc::<u64, Table<4>>::new(&CRC_64_ECMA_182);
 pub const ECMA_SLICE16: Crc<u64, Table<16>> = Crc::<u64, Table<16>>::new(&CRC_64_ECMA_182);
 pub const ECMA_BYTEWISE: Crc<u64, Table<1>> = Crc::<u64, Table<1>>::new(&CRC_64_ECMA_182);
 pub const ECMA_NOLOOKUP: Crc<u64, NoTable> = Crc::<u64, NoTable>::new(&CRC_64_ECMA_182);
+#[cfg(feature = "simd")]
+pub const ECMA_SIMD: Crc<u64, Simd> = Crc::<u64, Simd>::new(&CRC_64_ECMA_182);
 pub const DARC: Crc<u128> = Crc::<u128>::new(&CRC_82_DARC);
 pub const DARC_SLICE4: Crc<u128, Table<4>> = Crc::<u128, Table<4>>::new(&CRC_82_DARC);
 pub const DARC_SLICE16: Crc<u128, Table<16>> = Crc::<u128, Table<16>>::new(&CRC_82_DARC);
@@ -80,6 +88,15 @@ fn bench_crc8_slice16(b: &mut Bencher) {
     b.iter(|| BLUETOOTH_SLICE16.checksum(black_box(&bytes)));
 }
 
+#[cfg(feature = "simd")]
+#[bench]
+fn bench_crc8_simd(b: &mut Bencher) {
+    let size = 16 * KB;
+    let bytes = vec![0u8; size];
+    b.bytes = size as u64;
+    b.iter(|| BLUETOOTH_SIMD.checksum(black_box(&bytes)));
+}
+
 // CRC-16 benchmarks
 #[bench]
 fn bench_crc16_nolookup(b: &mut Bencher) {
@@ -111,6 +128,15 @@ fn bench_crc16_slice16(b: &mut Bencher) {
     let bytes = vec![0u8; size];
     b.bytes = size as u64;
     b.iter(|| X25_SLICE16.checksum(black_box(&bytes)));
+}
+
+#[cfg(feature = "simd")]
+#[bench]
+fn bench_crc16_simd(b: &mut Bencher) {
+    let size = 16 * KB;
+    let bytes = vec![0u8; size];
+    b.bytes = size as u64;
+    b.iter(|| X25_SIMD.checksum(black_box(&bytes)));
 }
 
 // CRC-32 benchmarks
@@ -146,6 +172,15 @@ fn bench_crc32_slice16(b: &mut Bencher) {
     b.iter(|| ISCSI_SLICE16.checksum(black_box(&bytes)));
 }
 
+#[cfg(feature = "simd")]
+#[bench]
+fn bench_crc32_simd(b: &mut Bencher) {
+    let size = 16 * KB;
+    let bytes = vec![0u8; size];
+    b.bytes = size as u64;
+    b.iter(|| ISCSI_SIMD.checksum(black_box(&bytes)));
+}
+
 // CRC-64 benchmarks
 #[bench]
 fn bench_crc64_nolookup(b: &mut Bencher) {
@@ -177,6 +212,15 @@ fn bench_crc64_slice16(b: &mut Bencher) {
     let bytes = vec![0u8; size];
     b.bytes = size as u64;
     b.iter(|| ECMA_SLICE16.checksum(black_box(&bytes)));
+}
+
+#[cfg(feature = "simd")]
+#[bench]
+fn bench_crc64_simd(b: &mut Bencher) {
+    let size = 16 * KB;
+    let bytes = vec![0u8; size];
+    b.bytes = size as u64;
+    b.iter(|| ECMA_SIMD.checksum(black_box(&bytes)));
 }
 
 // CRC-82 benchmarks
