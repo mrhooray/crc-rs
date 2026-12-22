@@ -26,7 +26,9 @@
 //! assert_eq!(digest.finalize(), 0xaee7);
 //! ```
 #![no_std]
-#![forbid(unsafe_code)]
+#![cfg_attr(not(feature = "simd"), forbid(unsafe_code))]
+// `forbid` cannot be overridden, and the intrinsics in `simd::arch` need unsafe code.
+#![cfg_attr(feature = "simd", deny(unsafe_code))]
 
 use core::fmt::Debug;
 
@@ -38,6 +40,8 @@ mod crc16;
 mod crc32;
 mod crc64;
 mod crc8;
+#[cfg(feature = "simd")]
+mod simd;
 mod table;
 mod util;
 
@@ -54,6 +58,17 @@ pub struct Table<const L: usize> {}
 
 /// An implementation of the CRC algorithm with no lookup table.
 pub type NoTable = Table<0>;
+
+/// An implementation of the CRC algorithm that uses carry-less multiplication instructions.
+///
+/// It supports the widths `u8` to `u64`, and needs a lookup table with 256 entries. The target
+/// features are selected at compile-time: `pclmulqdq` on x86 and x86-64, `aes` on AArch64. Without
+/// them, this implementation has the same performance as [`Table<1>`](Table).
+///
+/// In contrast to [`Table`], `checksum` and `update` are not `const`.
+#[cfg(feature = "simd")]
+#[derive(Copy, Clone)]
+pub struct Simd {}
 
 type DefaultImpl = Table<1>;
 

@@ -15,6 +15,10 @@ rust-version = "1.83"
 [dependencies]
 crc-catalog = "2.4.0"
 
+[features]
+# Enables the `Simd` implementation, which contains unsafe code.
+simd = []
+
 [dev-dependencies]
 
 [[bench]]

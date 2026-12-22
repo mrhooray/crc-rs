@@ -2,27 +2,32 @@ use crc::*;
 
 const INIT: &[u8] = b"123456789";
 
+/// Lets the tests name `Simd` without the feature.
+#[cfg(not(feature = "simd"))]
+type Simd = Table<1>;
+
 /// Checks every implementation against the check value of each algorithm.
 ///
-/// `INIT` is too short for the 16-byte loop of `Table<16>`, so longer inputs are compared to
-/// `NoTable`, which has no such loop.
+/// `INIT` is too short for the block loops of `Table<16>` and `Simd`, so longer inputs are compared
+/// to `NoTable`, which has no such loop.
 macro_rules! check_algorithms {
-    ($ty:ty, $algs:expr) => {
+    ($ty:ty, $algs:expr $(, $extra:ty)*) => {
         let long: Vec<u8> = (0..=255).collect();
         for alg in $algs {
             let expected_long = Crc::<$ty, NoTable>::new(alg).checksum(&long);
-            check_algorithms!(@table $ty, alg, long, expected_long, 0, 1, 4, 16);
+            check_algorithms!(@impl $ty, alg, long, expected_long,
+                NoTable, Table<1>, Table<4>, Table<16> $(, $extra)*);
         }
     };
-    (@table $ty:ty, $alg:ident, $long:ident, $expected_long:ident, $($lanes:literal),+) => {$(
-        let crc = Crc::<$ty, Table<$lanes>>::new($alg);
+    (@impl $ty:ty, $alg:ident, $long:ident, $expected_long:ident, $($impl:ty),+) => {$(
+        let crc = Crc::<$ty, $impl>::new($alg);
         for (data, expected) in [(INIT, $alg.check), (&$long[..], $expected_long)] {
-            assert_eq!(expected, crc.checksum(data), "{} lanes, {:?}", $lanes, $alg);
+            assert_eq!(expected, crc.checksum(data), "{}, {:?}", stringify!($impl), $alg);
             let (part1, part2) = data.split_at(4);
             let mut digest = crc.digest();
             digest.update(part1);
             digest.update(part2);
-            assert_eq!(expected, digest.finalize(), "{} lanes, {:?}", $lanes, $alg);
+            assert_eq!(expected, digest.finalize(), "{}, {:?}", stringify!($impl), $alg);
         }
     )+};
 }
@@ -82,8 +87,8 @@ fn custom_algorithms() {
         ..CRC_128
     };
 
-    check_algorithms!(u16, &[CRC_12_REFLECTED]);
-    check_algorithms!(u64, &[CRC_40_REFLECTED, CRC_40]);
+    check_algorithms!(u16, &[CRC_12_REFLECTED], Simd);
+    check_algorithms!(u64, &[CRC_40_REFLECTED, CRC_40], Simd);
     check_algorithms!(u128, &[CRC_82, CRC_82_REFIN, CRC_128, CRC_128_REFLECTED]);
 }
 
@@ -126,7 +131,7 @@ fn crc_8() {
         CRC_8_TECH_3250,
         CRC_8_WCDMA,
     ];
-    check_algorithms!(u8, algs);
+    check_algorithms!(u8, algs, Simd);
 }
 
 #[test]
@@ -178,7 +183,7 @@ fn crc_16() {
         CRC_16_USB,
         CRC_16_XMODEM,
     ];
-    check_algorithms!(u16, algs);
+    check_algorithms!(u16, algs, Simd);
 }
 
 #[test]
@@ -209,7 +214,7 @@ fn crc_32() {
         CRC_32_MPEG_2,
         CRC_32_XFER,
     ];
-    check_algorithms!(u32, algs);
+    check_algorithms!(u32, algs, Simd);
 }
 
 #[test]
@@ -223,7 +228,7 @@ fn crc_64() {
         CRC_64_WE,
         CRC_64_XZ,
     ];
-    check_algorithms!(u64, algs);
+    check_algorithms!(u64, algs, Simd);
 }
 
 #[test]
