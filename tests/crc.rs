@@ -27,10 +27,17 @@ macro_rules! check_algorithms {
     )+};
 }
 
-/// Covers parameters that the 64 and 128 bit catalog algorithms do not, such as a non-zero `init`
+/// Covers parameters that the catalog algorithms of the same type do not, such as a non-zero `init`
 /// with a partial width. The check values come from an independent bit-by-bit implementation.
 #[test]
 fn custom_algorithms() {
+    const CRC_12_REFLECTED: Algorithm<u16> = Algorithm {
+        init: 1,
+        refin: true,
+        refout: true,
+        check: 0x716,
+        ..CRC_12_DECT
+    };
     const CRC_40_REFLECTED: Algorithm<u64> = Algorithm {
         init: 1,
         refin: true,
@@ -75,6 +82,7 @@ fn custom_algorithms() {
         ..CRC_128
     };
 
+    check_algorithms!(u16, &[CRC_12_REFLECTED]);
     check_algorithms!(u64, &[CRC_40_REFLECTED, CRC_40]);
     check_algorithms!(u128, &[CRC_82, CRC_82_REFIN, CRC_128, CRC_128_REFLECTED]);
 }
