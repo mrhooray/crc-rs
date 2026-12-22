@@ -18,7 +18,7 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - run: cargo clippy -- -D warnings
-      - run: cargo clippy --features simd -- -D warnings
+      - run: cargo clippy --features simd,std -- -D warnings
       - run: cargo fmt --all -- --check
   build:
     runs-on: ubuntu-latest
@@ -53,17 +53,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        include:
-          # Without target features, this tests the fallback.
-          - os: ubuntu-latest
-            rustflags: ""
-          - os: ubuntu-latest
-            rustflags: -C target-feature=+pclmulqdq
-          - os: ubuntu-24.04-arm
-            rustflags: -C target-feature=+aes
-    env:
-      RUSTFLAGS: -D warnings ${{ matrix.rustflags }}
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v3
       - uses: dtolnay/rust-toolchain@stable
+      # Fallback, unless the target enables the features by default
       - run: cargo test --features simd
+      # Compile-time selection
+      - run: cargo test --features simd
+        env:
+          RUSTFLAGS: -C target-feature=${{ matrix.os == 'ubuntu-latest' && '+pclmulqdq' || '+aes' }}
+      # Runtime detection
+      - run: cargo test --features simd,std

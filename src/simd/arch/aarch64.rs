@@ -4,17 +4,68 @@
 use core::arch::aarch64::*;
 use core::mem::transmute;
 
-/// Whether [`Vector`] uses hardware instructions.
-pub(crate) const ACCELERATED: bool = true;
+use crate::simd::{Folded, Folder};
 
-/// A 128-bit vector.
+/// Proof that the CPU supports NEON and AES.
+#[derive(Clone, Copy)]
+pub(crate) struct Backend(());
+
+impl Backend {
+    /// Returns a value if the CPU has the necessary features.
+    ///
+    /// Without the `std` feature, this only considers the target features of the compilation.
+    #[inline]
+    pub(crate) fn detect() -> Option<Self> {
+        #[cfg(feature = "std")]
+        let supported = std::arch::is_aarch64_feature_detected!("neon")
+            && std::arch::is_aarch64_feature_detected!("aes");
+        #[cfg(not(feature = "std"))]
+        let supported = cfg!(all(target_feature = "neon", target_feature = "aes"));
+
+        supported.then_some(Self(()))
+    }
+
+    /// Moves a value into a vector.
+    #[inline(always)]
+    pub(crate) fn vector(self, value: u128) -> Vector {
+        Vector::new(value)
+    }
+
+    /// Calls [`Folder::fold_blocks`] with the CPU features enabled.
+    pub(crate) fn fold<'a, const REFLECT: bool>(
+        self,
+        folder: &Folder,
+        crc: u64,
+        bytes: &'a [u8],
+    ) -> Option<Folded<'a>> {
+        // SAFETY: `self` proves that the CPU has the necessary features.
+        unsafe { fold::<REFLECT>(self, folder, crc, bytes) }
+    }
+}
+
+/// Calls [`Folder::fold_blocks`], which is inlined here to use the CPU features.
+///
+/// # Safety
+///
+/// The CPU must support NEON and AES.
+#[target_feature(enable = "neon,aes")]
+unsafe fn fold<'a, const REFLECT: bool>(
+    backend: Backend,
+    folder: &Folder,
+    crc: u64,
+    bytes: &'a [u8],
+) -> Option<Folded<'a>> {
+    folder.fold_blocks::<REFLECT>(backend, crc, bytes)
+}
+
+/// A 128-bit vector. It only exists if the CPU has the features of [`Backend`].
 #[derive(Clone, Copy)]
 pub(crate) struct Vector(uint64x2_t);
 
 impl Vector {
     /// Moves a value into a vector.
     #[inline(always)]
-    pub(crate) fn new(value: u128) -> Self {
+    fn new(value: u128) -> Self {
         // SAFETY: Both types have the same size, and all bit patterns are valid.
         Self(unsafe { transmute::<u128, uint64x2_t>(value) })
     }
@@ -29,7 +80,7 @@ impl Vector {
     /// Computes the bitwise XOR.
     #[inline(always)]
     pub(crate) fn xor(self, other: Self) -> Self {
-        // SAFETY: This module is only compiled if NEON is available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         Self(unsafe { veorq_u64(self.0, other.0) })
     }
 
@@ -38,9 +89,9 @@ impl Vector {
     #[inline(always)]
     pub(crate) fn fold(self, multipliers: Self, next: Self) -> Self {
         let (a, b) = (self.halves(), multipliers.halves());
-        // SAFETY: This module is only compiled if NEON and AES are available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         let low = unsafe { vmull_p64(a[0], b[0]) };
-        // SAFETY: This module is only compiled if NEON and AES are available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         let high = unsafe { vmull_p64(a[1], b[1]) };
         Self::new(low).xor(Self::new(high)).xor(next)
     }

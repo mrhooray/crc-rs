@@ -65,14 +65,17 @@ NOTE: Lookup tables will increase binary size if they're generated at compile-ti
 
 The `simd` feature adds the `Simd` implementation. The crate forbids unsafe code without this feature. With it, unsafe code is limited to the module that wraps the CPU intrinsics.
 
-The instructions are selected at compile-time, so the target features must be enabled:
+The necessary CPU features are `pclmulqdq` on x86 and x86-64, and `aes` on AArch64. There are two ways to select them:
 
-| Architecture | Target feature | Example                                      |
-|--------------|----------------|----------------------------------------------|
-| x86, x86-64  | `pclmulqdq`    | `RUSTFLAGS="-C target-feature=+pclmulqdq"`   |
-| AArch64      | `aes`          | `RUSTFLAGS="-C target-feature=+aes"`         |
+- At runtime: enable the `std` feature as well. `Simd` then uses the instructions if the CPU supports them.
+- At compile-time, for `no_std`: enable the target feature, e.g. with `RUSTFLAGS="-C target-feature=+pclmulqdq"`.
 
-`Simd` also compiles for all other targets, where it performs like `Table<1>`. Its `checksum` and `update` functions are not `const`.
+```toml
+[dependencies]
+crc = { version = "3.4.0", features = ["simd", "std"] }
+```
+
+If the instructions are not available, `Simd` performs like `Table<1>`. Its `checksum` and `update` functions are not `const`.
 
 ### Benchmark
 

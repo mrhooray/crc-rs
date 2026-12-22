@@ -30,6 +30,9 @@
 // `forbid` cannot be overridden, and the intrinsics in `simd::arch` need unsafe code.
 #![cfg_attr(feature = "simd", deny(unsafe_code))]
 
+#[cfg(feature = "std")]
+extern crate std;
+
 use core::fmt::Debug;
 
 pub use crc_catalog::algorithm::*;
@@ -61,9 +64,10 @@ pub type NoTable = Table<0>;
 
 /// An implementation of the CRC algorithm that uses carry-less multiplication instructions.
 ///
-/// It supports the widths `u8` to `u64`, and needs a lookup table with 256 entries. The target
-/// features are selected at compile-time: `pclmulqdq` on x86 and x86-64, `aes` on AArch64. Without
-/// them, this implementation has the same performance as [`Table<1>`](Table).
+/// It supports the widths `u8` to `u64`, and needs a lookup table with 256 entries. The necessary
+/// CPU features are `pclmulqdq` on x86 and x86-64, and `aes` on AArch64. The `std` feature detects
+/// them at runtime. Without `std`, they must be enabled at compile-time. If they are not available,
+/// this implementation has the same performance as [`Table<1>`](Table).
 ///
 /// In contrast to [`Table`], `checksum` and `update` are not `const`.
 #[cfg(feature = "simd")]

@@ -7,17 +7,68 @@ use core::arch::x86::*;
 use core::arch::x86_64::*;
 use core::mem::transmute;
 
-/// Whether [`Vector`] uses hardware instructions.
-pub(crate) const ACCELERATED: bool = true;
+use crate::simd::{Folded, Folder};
 
-/// A 128-bit vector.
+/// Proof that the CPU supports SSE2 and PCLMULQDQ.
+#[derive(Clone, Copy)]
+pub(crate) struct Backend(());
+
+impl Backend {
+    /// Returns a value if the CPU has the necessary features.
+    ///
+    /// Without the `std` feature, this only considers the target features of the compilation.
+    #[inline]
+    pub(crate) fn detect() -> Option<Self> {
+        #[cfg(feature = "std")]
+        let supported = std::arch::is_x86_feature_detected!("sse2")
+            && std::arch::is_x86_feature_detected!("pclmulqdq");
+        #[cfg(not(feature = "std"))]
+        let supported = cfg!(all(target_feature = "sse2", target_feature = "pclmulqdq"));
+
+        supported.then_some(Self(()))
+    }
+
+    /// Moves a value into a vector.
+    #[inline(always)]
+    pub(crate) fn vector(self, value: u128) -> Vector {
+        Vector::new(value)
+    }
+
+    /// Calls [`Folder::fold_blocks`] with the CPU features enabled.
+    pub(crate) fn fold<'a, const REFLECT: bool>(
+        self,
+        folder: &Folder,
+        crc: u64,
+        bytes: &'a [u8],
+    ) -> Option<Folded<'a>> {
+        // SAFETY: `self` proves that the CPU has the necessary features.
+        unsafe { fold::<REFLECT>(self, folder, crc, bytes) }
+    }
+}
+
+/// Calls [`Folder::fold_blocks`], which is inlined here to use the CPU features.
+///
+/// # Safety
+///
+/// The CPU must support SSE2 and PCLMULQDQ.
+#[target_feature(enable = "sse2,pclmulqdq")]
+unsafe fn fold<'a, const REFLECT: bool>(
+    backend: Backend,
+    folder: &Folder,
+    crc: u64,
+    bytes: &'a [u8],
+) -> Option<Folded<'a>> {
+    folder.fold_blocks::<REFLECT>(backend, crc, bytes)
+}
+
+/// A 128-bit vector. It only exists if the CPU has the features of [`Backend`].
 #[derive(Clone, Copy)]
 pub(crate) struct Vector(__m128i);
 
 impl Vector {
     /// Moves a value into a vector.
     #[inline(always)]
-    pub(crate) fn new(value: u128) -> Self {
+    fn new(value: u128) -> Self {
         // SAFETY: Both types have the same size, and all bit patterns are valid.
         Self(unsafe { transmute::<u128, __m128i>(value) })
     }
@@ -32,7 +83,7 @@ impl Vector {
     /// Computes the bitwise XOR.
     #[inline(always)]
     pub(crate) fn xor(self, other: Self) -> Self {
-        // SAFETY: This module is only compiled if SSE2 is available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         Self(unsafe { _mm_xor_si128(self.0, other.0) })
     }
 
@@ -40,9 +91,9 @@ impl Vector {
     /// `next`.
     #[inline(always)]
     pub(crate) fn fold(self, multipliers: Self, next: Self) -> Self {
-        // SAFETY: This module is only compiled if PCLMULQDQ is available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         let low = unsafe { _mm_clmulepi64_si128::<0x00>(self.0, multipliers.0) };
-        // SAFETY: This module is only compiled if PCLMULQDQ is available.
+        // SAFETY: A `Vector` proves that the CPU has this feature.
         let high = unsafe { _mm_clmulepi64_si128::<0x11>(self.0, multipliers.0) };
         Self(low).xor(Self(high)).xor(next)
     }

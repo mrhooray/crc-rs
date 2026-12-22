@@ -10,7 +10,7 @@ mod arch;
 use crate::table::{crc16_table, crc32_table, crc64_table, crc8_table};
 use crate::{crc16, crc32, crc64, crc8};
 use crate::{Algorithm, Crc, Digest, Implementation, Simd};
-use arch::Vector;
+use arch::{Backend, Vector};
 
 /// Number of bytes in a [`Vector`].
 const LANE: usize = 16;
@@ -21,6 +21,9 @@ const BLOCK: usize = 4 * LANE;
 impl Implementation for Simd {
     type Data<W> = SimdData<W>;
 }
+
+/// One lane that replaces the folded blocks, and the bytes that were not folded.
+type Folded<'a> = ([u8; LANE], &'a [u8]);
 
 /// Precomputed data for [`Simd`].
 #[derive(Clone)]
@@ -59,42 +62,49 @@ impl Folder {
     /// zero that processes the returned lane gives the same result as `crc` that processes the
     /// folded blocks.
     ///
-    /// Returns `None` if `bytes` is shorter than one block.
-    fn fold<'a>(&self, crc: u64, bytes: &'a [u8]) -> Option<([u8; LANE], &'a [u8])> {
+    /// Returns `None` if `bytes` is shorter than one block, or if the CPU is not supported.
+    fn fold<'a>(&self, crc: u64, bytes: &'a [u8]) -> Option<Folded<'a>> {
+        if bytes.len() < BLOCK {
+            return None;
+        }
+
+        let backend = Backend::detect()?;
         if self.reflect {
-            self.fold_ordered::<true>(crc, bytes)
+            backend.fold::<true>(self, crc, bytes)
         } else {
-            self.fold_ordered::<false>(crc, bytes)
+            backend.fold::<false>(self, crc, bytes)
         }
     }
 
     /// Implements [`Folder::fold`]. `REFLECT` must be equal to `self.reflect`.
     ///
     /// The bit order is a constant because a branch in the main loop reduces the throughput.
-    fn fold_ordered<'a, const REFLECT: bool>(
+    #[inline(always)]
+    fn fold_blocks<'a, const REFLECT: bool>(
         &self,
+        backend: Backend,
         crc: u64,
         bytes: &'a [u8],
-    ) -> Option<([u8; LANE], &'a [u8])> {
+    ) -> Option<Folded<'a>> {
         let mut blocks = bytes.chunks_exact(BLOCK);
-        let mut lanes = load_block::<REFLECT>(blocks.next()?);
+        let mut lanes = load_block::<REFLECT>(backend, blocks.next()?);
 
         let crc = if REFLECT {
             u128::from(crc)
         } else {
             u128::from(crc) << 64
         };
-        lanes[0] = lanes[0].xor(Vector::new(crc));
+        lanes[0] = lanes[0].xor(backend.vector(crc));
 
-        let by_block = Vector::new(self.by_block);
+        let by_block = backend.vector(self.by_block);
         for block in &mut blocks {
-            let next = load_block::<REFLECT>(block);
+            let next = load_block::<REFLECT>(backend, block);
             for (lane, next) in lanes.iter_mut().zip(next) {
                 *lane = lane.fold(by_block, next);
             }
         }
 
-        let by_lane = Vector::new(self.by_lane);
+        let by_lane = backend.vector(self.by_lane);
         let [first, second, third, fourth] = lanes;
         let lane = first
             .fold(by_lane, second)
@@ -113,12 +123,12 @@ impl Folder {
 
 /// Loads the four lanes of a block. `block` must have a length of [`BLOCK`].
 #[inline(always)]
-fn load_block<const REFLECT: bool>(block: &[u8]) -> [Vector; 4] {
+fn load_block<const REFLECT: bool>(backend: Backend, block: &[u8]) -> [Vector; 4] {
     core::array::from_fn(|i| {
         let mut lane = [0; LANE];
         lane.copy_from_slice(&block[i * LANE..][..LANE]);
 
-        Vector::new(if REFLECT {
+        backend.vector(if REFLECT {
             u128::from_le_bytes(lane)
         } else {
             u128::from_be_bytes(lane)
@@ -185,10 +195,6 @@ macro_rules! impl_simd {
             }
 
             fn update(&self, crc: $ty, bytes: &[u8]) -> $ty {
-                if !arch::ACCELERATED {
-                    return self.update_table(crc, bytes);
-                }
-
                 let unused_bits = if self.algorithm.refin {
                     0
                 } else {
@@ -244,8 +250,6 @@ mod test {
     use crc_catalog::*;
 
     /// Compares [`Folder`] to the lookup table for all lengths up to several blocks.
-    ///
-    /// This calls [`Folder`] directly, so it also covers targets that are not accelerated.
     macro_rules! check_fold {
         ($ty:ty, $module:ident, $($alg:ident),+) => {$(
             let crc = Crc::<$ty, Simd>::new(&$alg);
@@ -260,7 +264,8 @@ mod test {
                     assert_eq!(expected, crc.update(initial, bytes));
 
                     let folded = crc.data.folder.fold(u64::from(initial) << unused_bits, bytes);
-                    assert_eq!(folded.is_some(), bytes.len() >= BLOCK);
+                    let supported = Backend::detect().is_some();
+                    assert_eq!(folded.is_some(), supported && bytes.len() >= BLOCK);
                     if let Some((lane, rest)) = folded {
                         assert!(rest.len() < BLOCK);
                         let actual = crc.update_table(crc.update_table(0, &lane), rest);
