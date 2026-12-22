@@ -2,8 +2,90 @@ use crc::*;
 
 const INIT: &[u8] = b"123456789";
 
-const INIT_PART1: &[u8] = b"1234";
-const INIT_PART2: &[u8] = b"56789";
+/// Checks every implementation against the check value of each algorithm.
+///
+/// `INIT` is too short for the 16-byte loop of `Table<16>`, so longer inputs are compared to
+/// `NoTable`, which has no such loop.
+macro_rules! check_algorithms {
+    ($ty:ty, $algs:expr) => {
+        let long: Vec<u8> = (0..=255).collect();
+        for alg in $algs {
+            let expected_long = Crc::<$ty, NoTable>::new(alg).checksum(&long);
+            check_algorithms!(@table $ty, alg, long, expected_long, 0, 1, 4, 16);
+        }
+    };
+    (@table $ty:ty, $alg:ident, $long:ident, $expected_long:ident, $($lanes:literal),+) => {$(
+        let crc = Crc::<$ty, Table<$lanes>>::new($alg);
+        for (data, expected) in [(INIT, $alg.check), (&$long[..], $expected_long)] {
+            assert_eq!(expected, crc.checksum(data), "{} lanes, {:?}", $lanes, $alg);
+            let (part1, part2) = data.split_at(4);
+            let mut digest = crc.digest();
+            digest.update(part1);
+            digest.update(part2);
+            assert_eq!(expected, digest.finalize(), "{} lanes, {:?}", $lanes, $alg);
+        }
+    )+};
+}
+
+/// Covers parameters that the catalog algorithms of the same type do not, such as a non-zero `init`
+/// with a partial width. The check values come from an independent bit-by-bit implementation.
+#[test]
+fn custom_algorithms() {
+    const CRC_12_REFLECTED: Algorithm<u16> = Algorithm {
+        init: 1,
+        refin: true,
+        refout: true,
+        check: 0x716,
+        ..CRC_12_DECT
+    };
+    const CRC_40_REFLECTED: Algorithm<u64> = Algorithm {
+        init: 1,
+        refin: true,
+        refout: true,
+        xorout: 0xffffffffff,
+        check: 0x98d03866b0,
+        ..CRC_40_GSM
+    };
+    const CRC_40: Algorithm<u64> = Algorithm {
+        init: 1,
+        xorout: 0xffffffffff,
+        check: 0x9d5a4f54d6,
+        ..CRC_40_GSM
+    };
+    const CRC_82: Algorithm<u128> = Algorithm {
+        init: 1,
+        refin: false,
+        refout: false,
+        xorout: 0x3ffffffffffffffffffff,
+        check: 0x3296e40bf0776819cbe2d,
+        ..CRC_82_DARC
+    };
+    const CRC_82_REFIN: Algorithm<u128> = Algorithm {
+        refin: true,
+        check: 0x2df501ff8efd6e40faa1b,
+        ..CRC_82
+    };
+    const CRC_128: Algorithm<u128> = Algorithm {
+        width: 128,
+        poly: 0x0123456789abcdeffedcba9876543217,
+        init: 1,
+        refin: false,
+        refout: false,
+        xorout: u128::MAX,
+        check: 0x4983b45de58e99ec9bf821a9a12892f1,
+        residue: 0,
+    };
+    const CRC_128_REFLECTED: Algorithm<u128> = Algorithm {
+        refin: true,
+        refout: true,
+        check: 0x9b68750d45d6500cfcc0a68e8b151639,
+        ..CRC_128
+    };
+
+    check_algorithms!(u16, &[CRC_12_REFLECTED]);
+    check_algorithms!(u64, &[CRC_40_REFLECTED, CRC_40]);
+    check_algorithms!(u128, &[CRC_82, CRC_82_REFIN, CRC_128, CRC_128_REFLECTED]);
+}
 
 #[test]
 fn crc_8() {
@@ -30,6 +112,7 @@ fn crc_8() {
         CRC_8_DVB_S2,
         CRC_8_GSM_A,
         CRC_8_GSM_B,
+        CRC_8_HITAG,
         CRC_8_I_432_1,
         CRC_8_I_CODE,
         CRC_8_LTE,
@@ -43,14 +126,7 @@ fn crc_8() {
         CRC_8_TECH_3250,
         CRC_8_WCDMA,
     ];
-    for alg in algs.iter() {
-        let crc = Crc::<u8>::new(alg);
-        assert_eq!(alg.check, crc.checksum(INIT));
-        let mut digest = crc.digest();
-        digest.update(INIT_PART1);
-        digest.update(INIT_PART2);
-        assert_eq!(alg.check, digest.finalize());
-    }
+    check_algorithms!(u8, algs);
 }
 
 #[test]
@@ -85,6 +161,7 @@ fn crc_16() {
         CRC_16_ISO_IEC_14443_3_A,
         CRC_16_KERMIT,
         CRC_16_LJ1200,
+        CRC_16_M17,
         CRC_16_MAXIM_DOW,
         CRC_16_MCRF4XX,
         CRC_16_MODBUS,
@@ -101,14 +178,7 @@ fn crc_16() {
         CRC_16_USB,
         CRC_16_XMODEM,
     ];
-    for alg in algs.iter() {
-        let crc = Crc::<u16>::new(alg);
-        assert_eq!(alg.check, crc.checksum(INIT));
-        let mut digest = crc.digest();
-        digest.update(INIT_PART1);
-        digest.update(INIT_PART2);
-        assert_eq!(alg.check, digest.finalize());
-    }
+    check_algorithms!(u16, algs);
 }
 
 #[test]
@@ -135,17 +205,11 @@ fn crc_32() {
         CRC_32_ISCSI,
         CRC_32_ISO_HDLC,
         CRC_32_JAMCRC,
+        CRC_32_MEF,
         CRC_32_MPEG_2,
         CRC_32_XFER,
     ];
-    for alg in algs {
-        let crc = Crc::<u32>::new(alg);
-        assert_eq!(alg.check, crc.checksum(INIT));
-        let mut digest = crc.digest();
-        digest.update(INIT_PART1);
-        digest.update(INIT_PART2);
-        assert_eq!(alg.check, digest.finalize());
-    }
+    check_algorithms!(u32, algs);
 }
 
 #[test]
@@ -154,28 +218,16 @@ fn crc_64() {
         CRC_40_GSM,
         CRC_64_ECMA_182,
         CRC_64_GO_ISO,
+        CRC_64_MS,
+        CRC_64_REDIS,
         CRC_64_WE,
         CRC_64_XZ,
     ];
-    for alg in algs {
-        let crc = Crc::<u64>::new(alg);
-        assert_eq!(alg.check, crc.checksum(INIT));
-        let mut digest = crc.digest();
-        digest.update(INIT_PART1);
-        digest.update(INIT_PART2);
-        assert_eq!(alg.check, digest.finalize());
-    }
+    check_algorithms!(u64, algs);
 }
 
 #[test]
 fn crc_128() {
     let algs = &[CRC_82_DARC];
-    for alg in algs {
-        let crc = Crc::<u128>::new(alg);
-        assert_eq!(alg.check, crc.checksum(INIT));
-        let mut digest = crc.digest();
-        digest.update(INIT_PART1);
-        digest.update(INIT_PART2);
-        assert_eq!(alg.check, digest.finalize());
-    }
+    check_algorithms!(u128, algs);
 }
