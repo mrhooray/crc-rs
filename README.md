@@ -7,6 +7,8 @@ Rust implementation of CRC.
 [![Docs](https://docs.rs/crc/badge.svg)](https://docs.rs/crc)
 [![License](https://img.shields.io/crates/l/crc.svg?maxAge=2592000)](https://github.com/mrhooray/crc-rs#license)
 
+See the [changelog](CHANGELOG.md) for release notes and upgrade examples.
+
 ### Usage
 
 Add `crc` to `Cargo.toml`
